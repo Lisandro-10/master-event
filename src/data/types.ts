@@ -27,9 +27,4 @@ export interface Combo {
   specs: ComboSpec[];
 }
 
-export interface EventItem {
-  id: string;
-  title: string;
-  imagePlaceholder: string;
-  image?: string;
-}
+// Los tipos de eventos están en src/sanity/types.ts.

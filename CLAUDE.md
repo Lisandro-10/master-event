@@ -5,10 +5,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-npm run dev      # Start development server (localhost:3000)
-npm run build    # Build for production
-npm run start    # Start production server
-npm run lint     # Run ESLint
+npm run dev            # Start development server (localhost:3000)
+npm run build          # Build for production
+npm run start          # Start production server
+npm run lint           # Run ESLint
+npm run studio:dev     # Sanity Studio en localhost:3333 (paquete aparte en studio/)
+npm run studio:deploy  # Deploy del Studio a *.sanity.studio
+npm run typegen        # Tipos de Sanity (ver Parte C del roadmap)
 ```
 
 No test framework is configured.
@@ -16,21 +19,29 @@ No test framework is configured.
 ## Architecture
 
 Next.js 14 App Router project (TypeScript + Tailwind CSS) for a DJ/sound equipment rental company in Mendoza, Argentina.
+Event content lives in **Sanity**; event videos live in **S3 + CloudFront**, transcoded by a Lambda with ffmpeg.
+Full plan and rationale: [roadmaps/sanity_integration_roadmap.md](roadmaps/sanity_integration_roadmap.md).
 
 ### Key structure
 
 - **[src/app/](src/app/)** — App Router pages and API routes
-  - `page.tsx` — Main landing page, composes all sections in order
+  - `page.tsx` — Landing page (server component). Fetches the first 6 events from Sanity
+  - `eventos/page.tsx` — Paginated list of all events (`?page=N`)
   - `layout.tsx` — Root layout with metadata, fonts, and FloatingWhatsApp
   - `api/contact/` — Contact form handler using Resend for email
-  - `api/lib/` — CDN URL helpers
-- **[src/components/sections/](src/components/sections/)** — Page sections (Hero, About, Combos, Events, Contact)
+  - `api/video-upload/` — Signs direct S3 uploads for the Studio (validates the user's Sanity token)
+  - `api/revalidate/` — Sanity webhook → `revalidateTag("event")`
+  - `api/events/[slug]/gallery/` — Event gallery on demand (used by the modal)
+  - `api/lib/` — CDN URL helpers (logo and combos)
+- **[src/sanity/](src/sanity/)** — Sanity client (`server-only`), GROQ queries, cached fetch, image helpers and next/image loader
+- **[src/components/sections/](src/components/sections/)** — Page sections (Hero, About, Combos, Events, EventsGrid, Contact)
 - **[src/components/layout/](src/components/layout/)** — Navbar, Footer
 - **[src/components/modals/](src/components/modals/)** — ComboModal, EventGalleryModal
 - **[src/components/ui/](src/components/ui/)** — Shared UI primitives (Button, FloatingWhatsApp, SectionLabel)
-- **[src/data/index.ts](src/data/index.ts)** — All static content: combos packages and event gallery data
-- **[src/data/types.ts](src/data/types.ts)** — TypeScript interfaces (Combo, EventItem, etc.)
-- **[src/hooks/useEventMedia.ts](src/hooks/useEventMedia.ts)** — Event media handling hook
+- **[src/data/index.ts](src/data/index.ts)** — Static content: combos only
+- **[studio/](studio/)** — Standalone Sanity Studio (own `package.json`, React 19). Excluded from the root tsconfig/eslint
+- **[infra/video-pipeline/](infra/video-pipeline/)** — SAM stack: Lambda `transcode-video` + ffmpeg layer, triggered by EventBridge
+- **[scripts/](scripts/)** — One-shot migration to Sanity and orphan-video cleanup
 
 ### Design system
 
@@ -41,9 +52,20 @@ Tailwind config defines the brand palette:
 
 Path alias `@/*` maps to `src/*`.
 
-### Media / CDN
+### Media
 
-Images are served from CloudFront (`NEXT_PUBLIC_CDN_URL`). The `api/lib/` utilities build CDN URLs. Next.js is configured to allow that domain for image optimization.
+- **Event photos:** Sanity (`cdn.sanity.io`). Always render them with `loader={sanityImageLoader}`
+  (`src/sanity/imageLoader.ts`); without the loader they go through Vercel's optimizer and use its quota.
+- **Event videos:** the Studio uploads to `s3://<bucket>/uploads/raw/<uuid>.<ext>`; the Lambda writes
+  `eventos/videos/<uuid>/video.mp4` + `poster.jpg` and patches the `s3Video` item in Sanity. Only
+  `status == "ready"` videos are shown on the site.
+- **Logo and combos:** CloudFront (`NEXT_PUBLIC_CDN_URL`), `unoptimized` via `isCDNAsset`.
+
+### Caching
+
+Sanity reads use `useCdn: false` and Next's data cache with tag `event` and `revalidate: 3600`.
+The Sanity webhook calls `/api/revalidate` on publish. Without `SANITY_PROJECT_ID` everything
+returns empty results so the build never breaks.
 
 ### Environment variables
 
@@ -51,3 +73,11 @@ Images are served from CloudFront (`NEXT_PUBLIC_CDN_URL`). The `api/lib/` utilit
 |---|---|
 | `RESEND_API_KEY` | Sends contact form emails via Resend |
 | `NEXT_PUBLIC_CDN_URL` | CloudFront base URL for media assets |
+| `SANITY_PROJECT_ID`, `SANITY_DATASET` | Public read of the Sanity dataset |
+| `SANITY_REVALIDATE_SECRET` | Webhook signature secret |
+| `AWS_REGION`, `AWS_S3_BUCKET` | Bucket for video uploads |
+| `AWS_UPLOADER_ACCESS_KEY_ID`, `AWS_UPLOADER_SECRET_ACCESS_KEY` | IAM user `video-uploader` (PutObject on `uploads/raw/*` only) |
+| `STUDIO_ORIGIN` | Comma-separated CORS origins for `/api/video-upload` |
+| `SANITY_API_WRITE_TOKEN` | Local only, temporary (migration) |
+
+Studio variables (`studio/.env`): `SANITY_STUDIO_PROJECT_ID`, `SANITY_STUDIO_DATASET`, `SANITY_STUDIO_UPLOAD_API`, `SANITY_STUDIO_HOST`.

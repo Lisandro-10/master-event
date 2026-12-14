@@ -1,8 +1,8 @@
-import type { Combo, EventItem } from "@/data/types";
+import type { Combo } from "@/data/types";
 import { getCDNUrl } from "@/app/api/lib/cdn";
 
 // Re-export types for convenience
-export type { Combo, ComboEquipment, ComboSpec, EventItem } from "@/data/types";
+export type { Combo, ComboEquipment, ComboSpec } from "@/data/types";
 
 // ─── Combos ──────────────────────────────────────────────────────────────────
 //
@@ -101,43 +101,4 @@ export const combos: Combo[] = [
   }
 ];
 
-// ─── Events ──────────────────────────────────────────────────────────────────
-
-export const events: EventItem[] = [
-  {
-    id: "neon-fest",
-    title: "Evento en Agrelo",
-    imagePlaceholder: "from-primary/20 via-dark to-secondary",
-    image: getCDNUrl("eventos/evento-1/evento-1_1.webp"),
-  },
-  {
-    id: "skyline",
-    title: "Cumpleaños en Guaymallén",
-    imagePlaceholder: "from-secondary via-dark-deeper to-primary/10",
-    image: getCDNUrl("eventos/evento-2/evento-2_1.webp"),
-  },
-  {
-    id: "techno",
-    title: "Evento en café - bar Coordenadas en Potrerillos",
-    imagePlaceholder: "from-dark-deeper to-dark",
-    image: getCDNUrl("eventos/evento-3/evento-3_1.webp"),
-  },
-  {
-    id: "savana",
-    title: "Savana Community",
-    imagePlaceholder: "from-dark-deeper to-dark",
-    image: getCDNUrl("eventos/evento-4/evento-4_2.webp"),
-  },
-  {
-    id: "lulunta",
-    title: "Evento Lulunta",
-    imagePlaceholder: "from-dark-deeper to-dark",
-    image: getCDNUrl("eventos/evento-5/evento-5_2.webp"),
-  },
-    {
-    id: "jean-bousquet",
-    title: "Bodega Jean Bousquet",
-    imagePlaceholder: "from-dark-deeper to-dark",
-    image: getCDNUrl("eventos/evento-6/evento-6_3.webp"),
-  },
-];
+// Los eventos viven en Sanity: ver src/sanity/ y el Studio en studio/.

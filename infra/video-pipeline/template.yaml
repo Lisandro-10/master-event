@@ -1,0 +1,112 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Master Event - transcodifica los videos que el Studio de Sanity sube a
+  s3://<bucket>/uploads/raw/ y los deja en eventos/videos/<id>/ (MP4 720p + poster).
+  IMPORTANTE: desplegar en la MISMA región que el bucket (EventBridge es regional).
+
+Parameters:
+  BucketName:
+    Type: String
+    Description: Bucket existente (con notificaciones a EventBridge activadas)
+  CdnBaseUrl:
+    Type: String
+    Description: URL base de CloudFront, sin barra final (ej. https://xxxx.cloudfront.net)
+  SanityProjectId:
+    Type: String
+  SanityDataset:
+    Type: String
+    Default: production
+  SanityToken:
+    Type: String
+    NoEcho: true
+    Description: Token de robot de Sanity con permiso Editor (SANITY_LAMBDA_TOKEN)
+
+Resources:
+  FfmpegLayer:
+    Type: AWS::Serverless::LayerVersion
+    Properties:
+      LayerName: !Sub "${AWS::StackName}-ffmpeg"
+      Description: ffmpeg y ffprobe estáticos (x86_64) en /opt/bin
+      # Generado por layers/ffmpeg/build.sh (no se commitea)
+      ContentUri: layers/ffmpeg/build/
+      CompatibleRuntimes:
+        - nodejs22.x
+      CompatibleArchitectures:
+        - x86_64
+      RetentionPolicy: Delete
+
+  TranscodeLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-transcode-video"
+      RetentionInDays: 7
+
+  TranscodeVideo:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-transcode-video"
+      CodeUri: src/
+      Handler: handler.handler
+      Runtime: nodejs22.x
+      # Tiene que coincidir con el binario del layer (build.sh baja la versión amd64)
+      Architectures:
+        - x86_64
+      MemorySize: 3008
+      Timeout: 900
+      EphemeralStorage:
+        Size: 4096
+      Layers:
+        - !Ref FfmpegLayer
+      LoggingConfig:
+        LogFormat: Text
+        LogGroup: !Ref TranscodeLogGroup
+      Environment:
+        Variables:
+          BUCKET_NAME: !Ref BucketName
+          CDN_BASE_URL: !Ref CdnBaseUrl
+          SANITY_PROJECT_ID: !Ref SanityProjectId
+          SANITY_DATASET: !Ref SanityDataset
+          SANITY_TOKEN: !Ref SanityToken
+          FFMPEG_PATH: /opt/bin/ffmpeg
+          FFPROBE_PATH: /opt/bin/ffprobe
+      # EventBridge invoca en forma asíncrona: sin reintentos para no triplicar GB-s (corrección 16)
+      EventInvokeConfig:
+        MaximumRetryAttempts: 0
+        MaximumEventAgeInSeconds: 3600
+      Policies:
+        - Statement:
+            - Sid: ReadAndDeleteRawUploads
+              Effect: Allow
+              Action:
+                - s3:GetObject
+                - s3:DeleteObject
+              Resource: !Sub "arn:aws:s3:::${BucketName}/uploads/raw/*"
+            - Sid: WriteTranscodedVideos
+              Effect: Allow
+              Action:
+                - s3:PutObject
+              Resource: !Sub "arn:aws:s3:::${BucketName}/eventos/videos/*"
+      Events:
+        RawVideoUploaded:
+          Type: EventBridgeRule
+          Properties:
+            # Bus por defecto: ahí llegan los eventos de S3 (corrección 1)
+            Pattern:
+              source:
+                - aws.s3
+              detail-type:
+                - Object Created
+              detail:
+                bucket:
+                  name:
+                    - !Ref BucketName
+                object:
+                  key:
+                    - prefix: uploads/raw/
+
+Outputs:
+  FunctionName:
+    Value: !Ref TranscodeVideo
+  LogGroup:
+    Value: !Ref TranscodeLogGroup

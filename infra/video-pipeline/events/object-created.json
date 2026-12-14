@@ -1,0 +1,23 @@
+{
+  "version": "0",
+  "id": "00000000-0000-0000-0000-000000000000",
+  "detail-type": "Object Created",
+  "source": "aws.s3",
+  "account": "123456789012",
+  "time": "2026-12-12T12:00:00Z",
+  "region": "us-east-2",
+  "resources": ["arn:aws:s3:::master-event-content"],
+  "detail": {
+    "version": "0",
+    "bucket": { "name": "master-event-content" },
+    "object": {
+      "key": "uploads/raw/REEMPLAZAR_UUID.mov",
+      "size": 1048576,
+      "etag": "d41d8cd98f00b204e9800998ecf8427e",
+      "sequencer": "0062E99A88DC407460"
+    },
+    "request-id": "N4N7GDK58NMKJ12R",
+    "requester": "123456789012",
+    "reason": "PutObject"
+  }
+}
