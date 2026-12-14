@@ -1,0 +1,15 @@
+{
+  "CORSRules": [
+    {
+      "ID": "studio-video-upload",
+      "AllowedOrigins": [
+        "https://masterevent.sanity.studio",
+        "http://localhost:3333"
+      ],
+      "AllowedMethods": ["PUT"],
+      "AllowedHeaders": ["*"],
+      "ExposeHeaders": ["ETag"],
+      "MaxAgeSeconds": 3000
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "name": "transcode-video",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Lambda: transcodifica uploads/raw/* con ffmpeg y actualiza Sanity. En Lambda no lleva dependencias: el runtime nodejs22.x ya trae @aws-sdk/client-s3 (solo hace falta en devDependencies para la prueba local).",
+  "scripts": {
+    "test:local": "node ../scripts/local-transcode.mjs"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-s3": "^3.729.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

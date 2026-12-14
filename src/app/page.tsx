@@ -5,8 +5,13 @@ import { CombosSection } from "@/components/sections/CombosSection";
 import { AboutSection } from "@/components/sections/AboutSection";
 import { EventsSection } from "@/components/sections/EventsSection";
 import { ContactSection } from "@/components/sections/ContactSection";
+import { getEventsPage } from "@/sanity/fetch";
 
-export default function Home() {
+const HOME_EVENTS = 6;
+
+export default async function Home() {
+  const { items, total } = await getEventsPage(1, HOME_EVENTS);
+
   return (
     <>
       <Navbar />
@@ -14,7 +19,7 @@ export default function Home() {
         <HeroSection />
         <AboutSection />
         <CombosSection />
-        <EventsSection />
+        <EventsSection events={items} showViewAll={total > HOME_EVENTS} />
         <ContactSection />
       </main>
       <Footer />

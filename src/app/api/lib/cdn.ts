@@ -52,21 +52,6 @@ export function isCDNConfigured(): boolean {
   return Boolean(CDN_URL)
 }
 
-// ─── Event Helpers ────────────────────────────────────────────────────────────
-// Bucket structure: eventos/evento-{number}/...
-
-export function getEventBasePath(eventNumber: number | string): string {
-  return `eventos/evento-${eventNumber}`
-}
-
-export function getEventAssetUrl(eventNumber: number | string, path: string): string {
-  return getCDNUrl(`${getEventBasePath(eventNumber)}/${cleanPath(path)}`)
-}
-
-export function getEventImageUrl(eventNumber: number | string, filename: string): string {
-  return getEventAssetUrl(eventNumber, filename)
-}
-
 // ─── Combo Helpers ────────────────────────────────────────────────────────────
 // Bucket structure: combos/{id}.webp
 
@@ -84,7 +69,8 @@ export function getLogoUrl(): string {
 // ─── Image Strategy Helpers ───────────────────────────────────────────────────
 
 /**
- * Todo asset que venga del CDN (S3) ya está en .webp optimizado.
+ * Todo asset que venga del CDN (S3) ya está en .webp optimizado (logo y combos).
+ * Las imágenes de eventos vienen de Sanity y usan src/sanity/imageLoader.ts.
  * No tiene sentido pasar por el optimizer de Vercel:
  *  - Consume las 5K transformaciones gratuitas
  *  - No hay ganancia de formato (ya es webp)
@@ -95,5 +81,5 @@ export function getLogoUrl(): string {
  */
 export function isCDNAsset(url: string): boolean {
   if (!CDN_URL) return false
-  return url.startsWith(CDN_URL) || url.includes('/eventos/') || url.includes('/combos/')
+  return url.startsWith(CDN_URL) || url.includes('/combos/')
 }

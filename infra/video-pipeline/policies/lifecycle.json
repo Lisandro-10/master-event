@@ -1,0 +1,11 @@
+{
+  "Rules": [
+    {
+      "ID": "delete-raw-uploads-after-2-days",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "uploads/raw/" },
+      "Expiration": { "Days": 2 },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
+    }
+  ]
+}
