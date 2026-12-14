@@ -17,13 +17,22 @@ const cdnHostname = getCDNHostname()
 
 const nextConfig = {
     images: {
-        remotePatterns: cdnHostname ? [
+        remotePatterns: [
+            ...(cdnHostname ? [
+                {
+                    protocol: 'https',
+                    hostname: cdnHostname,
+                    pathname: '/**',
+                },
+            ] : []),
+            // Red de seguridad: las imágenes de Sanity deben usar src/sanity/imageLoader.ts.
+            // Si alguna quedara sin loader, al menos no rompe (pero gasta cuota de Vercel).
             {
                 protocol: 'https',
-                hostname: cdnHostname,
-                pathname: '/**',
+                hostname: 'cdn.sanity.io',
+                pathname: '/images/**',
             },
-        ] : [],
+        ],
         formats: ['image/avif', 'image/webp'],
         minimumCacheTTL: 31536000, // 1 year
         deviceSizes: [640, 750, 828, 1080, 1200, 1920],

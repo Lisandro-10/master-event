@@ -1,41 +1,82 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Image from "next/image";
-import { events } from "@/data/index";
-import type { EventItem } from "@/data/types";
+import Link from "next/link";
+import type { EventGallery, EventSummary } from "@/sanity/types";
+import { blurProps, hotspotStyle, sanityImageSrc } from "@/sanity/image";
+import { sanityImageLoader } from "@/sanity/imageLoader";
 import { SectionLabel } from "@/components/ui/SectionLabel";
-import { EventGalleryModal } from "@/components/modals/EventGalleryModal";
-import { useEventMedia } from "@/hooks/useEventMedia";
-import { isCDNAsset } from "@/app/api/lib/cdn";
+import { EventGalleryModal, type GalleryMedia } from "@/components/modals/EventGalleryModal";
 
-// ─── Helper: extract event number from EventItem ───────────────────────────────
-//
-// Tries to read the number from the image path (eventos/evento-3/...)
-// which is always present. Falls back to parsing the id string.
+// Fondos de respaldo cuando la portada no carga (se rotan por posición)
+const PLACEHOLDERS = [
+  "from-primary/20 via-dark to-secondary",
+  "from-secondary via-dark-deeper to-primary/10",
+  "from-dark-deeper to-dark",
+  "from-dark-deeper to-secondary/50",
+];
 
-function getEventNumber(event: EventItem): number | null {
-  // Try from image URL: "…/evento-3/…" → 3
-  if (event.image) {
-    const match = event.image.match(/evento-(\d+)/);
-    if (match) return parseInt(match[1], 10);
-  }
-  // Try from id: "neon-fest-2" → null, "evento-2" → 2
-  const idMatch = event.id.match(/(\d+)/);
-  if (idMatch) return parseInt(idMatch[1], 10);
-  return null;
+function placeholderFor(event: EventSummary): string {
+  let hash = 0;
+  for (const ch of event._id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return PLACEHOLDERS[hash % PLACEHOLDERS.length];
 }
 
-// ─── Gallery wrapper — owns discovery for the selected event ─────────────────
+// ─── Gallery manager — pide la galería del evento seleccionado ───────────────
+
+type GalleryStatus = "idle" | "loading" | "done" | "error";
+
+function toMedia(gallery: EventGallery): GalleryMedia[] {
+  return gallery.items.map((item, i): GalleryMedia =>
+    item._type === "image"
+      ? {
+          type: "image",
+          src: sanityImageSrc(item),
+          alt: item.alt ?? `${gallery.title} — foto ${i + 1}`,
+        }
+      : { type: "video", src: item.src, poster: item.poster ?? undefined }
+  );
+}
 
 interface GalleryManagerProps {
-  event: EventItem | null;
+  event: EventSummary | null;
   onClose: () => void;
 }
 
-const GalleryManager: React.FC<GalleryManagerProps> = ({ event, onClose }) => {
-  const eventNumber = event ? getEventNumber(event) : null;
-  const { media, status } = useEventMedia(eventNumber, !!event);
+export const EventGalleryManager: React.FC<GalleryManagerProps> = ({ event, onClose }) => {
+  const [media, setMedia] = useState<GalleryMedia[]>([]);
+  const [status, setStatus] = useState<GalleryStatus>("idle");
+  const slug = event?.slug ?? null;
+
+  useEffect(() => {
+    if (!slug) {
+      setMedia([]);
+      setStatus("idle");
+      return;
+    }
+
+    const controller = new AbortController();
+    setMedia([]);
+    setStatus("loading");
+
+    fetch(`/api/events/${encodeURIComponent(slug)}/gallery`, { signal: controller.signal })
+      .then((res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        return res.json() as Promise<EventGallery>;
+      })
+      .then((gallery) => {
+        setMedia(toMedia(gallery));
+        setStatus("done");
+      })
+      .catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        // Sin galería: el modal muestra el estado vacío
+        setStatus("done");
+      });
+
+    return () => controller.abort();
+  }, [slug]);
 
   return (
     <EventGalleryModal
@@ -52,29 +93,33 @@ const GalleryManager: React.FC<GalleryManagerProps> = ({ event, onClose }) => {
 // ─── EventCard ────────────────────────────────────────────────────────────────
 
 interface EventCardProps {
-  event: EventItem;
+  event: EventSummary;
   className?: string;
   style?: React.CSSProperties;
   titleSize?: "sm" | "lg" | "xl";
+  /** Valor de `sizes` de next/image según el ancho que ocupa la tarjeta */
+  sizes?: string;
   onClick?: () => void;
 }
 
-const EventCard: React.FC<EventCardProps> = ({
+export const EventCard: React.FC<EventCardProps> = ({
   event,
   className = "",
   style,
   titleSize = "sm",
+  sizes = "(max-width: 768px) 100vw, 50vw",
   onClick,
 }) => {
   const [imgError, setImgError] = useState(false);
-  const showImage = event.image && !imgError;
+  const cover = event.cover;
+  const showImage = Boolean(cover?.url) && !imgError;
 
   const titleClasses = { sm: "text-sm", lg: "text-lg", xl: "text-xl" };
 
   return (
     <div
       className={`relative rounded-2xl overflow-hidden border border-light/10 group cursor-pointer ${
-        !showImage ? `bg-gradient-to-br ${event.imagePlaceholder}` : ""
+        !showImage ? `bg-gradient-to-br ${placeholderFor(event)}` : ""
       } ${className}`}
       style={style}
       onClick={onClick}
@@ -83,15 +128,17 @@ const EventCard: React.FC<EventCardProps> = ({
       onKeyDown={(e) => e.key === "Enter" && onClick?.()}
       aria-label={`Ver galería de ${event.title}`}
     >
-      {showImage && event.image && (
+      {showImage && cover && (
         <Image
-          src={event.image}
-          alt={event.title}
+          loader={sanityImageLoader}
+          src={sanityImageSrc(cover)}
+          alt={cover.alt || event.title}
           fill
-          unoptimized={isCDNAsset(event.image)}
+          {...blurProps(cover)}
+          style={hotspotStyle(cover)}
           className="object-cover transition-transform duration-500 group-hover:scale-105"
           onError={() => setImgError(true)}
-          sizes="(max-width: 768px) 100vw, 50vw"
+          sizes={sizes}
         />
       )}
 
@@ -123,6 +170,9 @@ const EventCard: React.FC<EventCardProps> = ({
         <h3 className={`text-light font-bold leading-tight ${titleClasses[titleSize]}`}>
           {event.title}
         </h3>
+        {event.location && (
+          <span className="text-light/50 text-xs tracking-wide">{event.location}</span>
+        )}
       </div>
     </div>
   );
@@ -130,7 +180,7 @@ const EventCard: React.FC<EventCardProps> = ({
 
 // ─── Layouts ──────────────────────────────────────────────────────────────────
 
-type LayoutProps = { items: EventItem[]; onOpen: (e: EventItem) => void };
+type LayoutProps = { items: EventSummary[]; onOpen: (e: EventSummary) => void };
 
 function Layout1({ items, onOpen }: LayoutProps) {
   return (
@@ -185,7 +235,7 @@ function LayoutMany({ items, onOpen }: LayoutProps) {
   const featured = items[0];
   const tall = items[1];
   const remaining = items.slice(2);
-  const rows: EventItem[][] = [];
+  const rows: EventSummary[][] = [];
   for (let i = 0; i < remaining.length; i += 2) rows.push(remaining.slice(i, i + 2));
   const totalRows = rows.length + 1;
   const totalHeight = totalRows * ROW_H + (totalRows - 1) * GAP;
@@ -199,10 +249,10 @@ function LayoutMany({ items, onOpen }: LayoutProps) {
       <EventCard event={tall} style={{ gridColumn: "3", gridRow: `1 / span ${totalRows}` }} titleSize="lg" onClick={() => onOpen(tall)} />
       {rows.map((pair, rowIdx) =>
         pair.length === 1 ? (
-          <EventCard key={pair[0].id} event={pair[0]} style={{ gridColumn: "1 / span 2", gridRow: rowIdx + 2 }} titleSize="sm" onClick={() => onOpen(pair[0])} />
+          <EventCard key={pair[0]._id} event={pair[0]} style={{ gridColumn: "1 / span 2", gridRow: rowIdx + 2 }} titleSize="sm" onClick={() => onOpen(pair[0])} />
         ) : (
           pair.map((ev, colIdx) => (
-            <EventCard key={ev.id} event={ev} style={{ gridColumn: colIdx + 1, gridRow: rowIdx + 2 }} titleSize="sm" onClick={() => onOpen(ev)} />
+            <EventCard key={ev._id} event={ev} style={{ gridColumn: colIdx + 1, gridRow: rowIdx + 2 }} titleSize="sm" onClick={() => onOpen(ev)} />
           ))
         )
       )}
@@ -221,8 +271,15 @@ function DesktopLayout({ items, onOpen }: LayoutProps) {
 
 // ─── Section ──────────────────────────────────────────────────────────────────
 
-export const EventsSection: React.FC = () => {
-  const [selectedEvent, setSelectedEvent] = useState<EventItem | null>(null);
+interface EventsSectionProps {
+  /** Eventos ya traídos del servidor (los primeros N según el orden del Studio) */
+  events: EventSummary[];
+  /** Muestra el botón "Ver todos" hacia /eventos */
+  showViewAll?: boolean;
+}
+
+export const EventsSection: React.FC<EventsSectionProps> = ({ events, showViewAll = false }) => {
+  const [selectedEvent, setSelectedEvent] = useState<EventSummary | null>(null);
 
   return (
     <>
@@ -242,7 +299,7 @@ export const EventsSection: React.FC = () => {
           {/* Mobile */}
           <div className="flex flex-col gap-4 md:hidden">
             {events.map((ev) => (
-              <EventCard key={ev.id} event={ev} className="h-48" onClick={() => setSelectedEvent(ev)} />
+              <EventCard key={ev._id} event={ev} className="h-48" sizes="100vw" onClick={() => setSelectedEvent(ev)} />
             ))}
           </div>
 
@@ -256,10 +313,22 @@ export const EventsSection: React.FC = () => {
               No hay eventos disponibles aún.
             </div>
           )}
+
+          {showViewAll && (
+            <div className="flex justify-center mt-10">
+              <Link
+                href="/eventos"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-full border border-primary/40 text-primary text-sm font-semibold tracking-wide uppercase hover:bg-primary/10 transition-colors"
+              >
+                Ver todos los eventos
+                <span aria-hidden>→</span>
+              </Link>
+            </div>
+          )}
         </div>
       </section>
 
-      <GalleryManager event={selectedEvent} onClose={() => setSelectedEvent(null)} />
+      <EventGalleryManager event={selectedEvent} onClose={() => setSelectedEvent(null)} />
     </>
   );
 };

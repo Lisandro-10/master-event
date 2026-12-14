@@ -1,0 +1,25 @@
+{
+  "Version": "2008-10-17",
+  "Id": "PolicyForCloudFrontPrivateContent",
+  "Statement": [
+    {
+      "Sid": "AllowCloudFrontServicePrincipal",
+      "Effect": "Allow",
+      "Principal": { "Service": "cloudfront.amazonaws.com" },
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::master-event-content/*",
+      "Condition": {
+        "ArnLike": {
+          "AWS:SourceArn": "arn:aws:cloudfront::982081083916:distribution/E6HQP50Q1RXBX"
+        }
+      }
+    },
+    {
+      "Sid": "DenyCloudFrontRawUploads",
+      "Effect": "Deny",
+      "Principal": { "Service": "cloudfront.amazonaws.com" },
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::master-event-content/uploads/raw/*"
+    }
+  ]
+}

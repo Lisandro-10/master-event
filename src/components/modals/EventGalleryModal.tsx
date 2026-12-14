@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import Image from "next/image";
+import { sanityImageLoader } from "@/sanity/imageLoader";
 import { HiXMark, HiChevronLeft, HiChevronRight } from "react-icons/hi2";
 import { HiOutlineWifi } from "react-icons/hi2";
 
@@ -18,7 +19,7 @@ interface EventGalleryModalProps {
   isOpen: boolean;
   onClose: () => void;
   media: GalleryMedia[];
-  /** "loading" while discovering files from CDN, "done" when ready */
+  /** "loading" mientras se pide la galería, "done" cuando llegó */
   discoveryStatus?: "idle" | "loading" | "done" | "error";
   eventTitle?: string;
   initialIndex?: number;
@@ -64,35 +65,42 @@ const EqualizerLoader: React.FC<{ size?: "sm" | "md"; label?: string }> = ({
 
 // ─── Video Slide ──────────────────────────────────────────────────────────────
 
-// En EventGalleryModal.tsx — reemplazar el componente VideoSlide completo:
-
+// preload="none": no se baja nada del video hasta que el usuario toca play; mientras tanto
+// se ve el poster. El loader aparece solo si el video se queda esperando datos.
 const VideoSlide: React.FC<{ item: GalleryMedia; isActive: boolean }> = ({
   item,
   isActive,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [loading, setLoading] = useState(true);
+  const [waiting, setWaiting] = useState(false);
   const [slowConnection, setSlowConnection] = useState(false);
   const slowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearTimer = () => {
+    if (slowTimerRef.current) clearTimeout(slowTimerRef.current);
+    slowTimerRef.current = null;
+  };
 
   useEffect(() => {
     if (!isActive) {
       videoRef.current?.pause();
-      setLoading(true);
+      setWaiting(false);
       setSlowConnection(false);
-      if (slowTimerRef.current) clearTimeout(slowTimerRef.current);
-    } else {
-      setLoading(true);
-      setSlowConnection(false);
-      slowTimerRef.current = setTimeout(() => setSlowConnection(true), 4000);
+      clearTimer();
     }
-    return () => { if (slowTimerRef.current) clearTimeout(slowTimerRef.current); };
+    return clearTimer;
   }, [isActive]);
 
-  const clearLoading = () => {
-    setLoading(false);
+  const startWaiting = () => {
+    setWaiting(true);
+    clearTimer();
+    slowTimerRef.current = setTimeout(() => setSlowConnection(true), 4000);
+  };
+
+  const stopWaiting = () => {
+    setWaiting(false);
     setSlowConnection(false);
-    if (slowTimerRef.current) clearTimeout(slowTimerRef.current);
+    clearTimer();
   };
 
   return (
@@ -103,18 +111,19 @@ const VideoSlide: React.FC<{ item: GalleryMedia; isActive: boolean }> = ({
         poster={item.poster}
         controls
         playsInline
-        preload="metadata"
-        onLoadedMetadata={clearLoading}
-        onLoadedData={clearLoading}
-        onCanPlay={clearLoading}
-        onWaiting={() => setLoading(true)}
-        onPlaying={clearLoading}
-        className={`max-w-full max-h-full w-full h-full object-contain transition-opacity duration-500 ${
-          loading ? "opacity-0" : "opacity-100"
-        }`}
+        preload="none"
+        onWaiting={startWaiting}
+        onLoadStart={() => {
+          if (videoRef.current && !videoRef.current.paused) startWaiting();
+        }}
+        onPlaying={stopWaiting}
+        onCanPlay={stopWaiting}
+        onPause={stopWaiting}
+        onError={stopWaiting}
+        className="max-w-full max-h-full w-full h-full object-contain"
       />
-      {loading && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 pointer-events-none">
+      {waiting && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 pointer-events-none bg-black/40">
           <EqualizerLoader size="md" />
           <div
             className={`flex items-center gap-2 transition-all duration-500 ${
@@ -144,6 +153,7 @@ const ImageSlide: React.FC<{ item: GalleryMedia }> = ({ item }) => {
         </div>
       )}
       <Image
+        loader={sanityImageLoader}
         src={item.src}
         alt={item.alt ?? "Evento"}
         fill
@@ -151,7 +161,7 @@ const ImageSlide: React.FC<{ item: GalleryMedia }> = ({ item }) => {
           loaded ? "opacity-100" : "opacity-0"
         }`}
         onLoad={() => setLoaded(true)}
-        sizes="100vw"
+        sizes="(max-width: 768px) 100vw, 90vw"
         priority
       />
     </div>

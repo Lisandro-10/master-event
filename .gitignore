@@ -36,4 +36,20 @@ yarn-error.log*
 next-env.d.ts
 
 # roadmaps
-roadmaps
+# roadmaps
+
+# sanity studio
+/studio/node_modules
+/studio/dist
+/studio/.sanity
+/studio/.env
+/studio/.env.*
+!/studio/.env.example
+/studio/schema.json
+
+# video pipeline (SAM)
+/infra/**/.aws-sam
+/infra/**/node_modules
+/infra/video-pipeline/layers/ffmpeg/build
+/infra/video-pipeline/samconfig.toml
+/infra/video-pipeline/local-output
