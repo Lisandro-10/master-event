@@ -37,13 +37,15 @@ export const HOME_FEATURED = 4;
  * del Studio, para completar en fetch.ts.
  * - Se filtra con LISTABLE_EVENT antes de proyectar: una referencia débil a un evento borrado
  *   (o solo en borrador) resuelve a `null`, y `_type == "event"` la descarta.
+ * - Los paréntesis son necesarios: sin ellos, después de `[]->` el filtro se aplica a cada
+ *   evento por separado (no a la lista) y todos dan `null`.
  * - `coalesce(…, [])`: sin el singleton, o con el campo vacío, la expresión da `null`.
  * - `latest` con HOME_FEATURED alcanza: con k destacados, entre los primeros 4 hay como mucho
  *   k repetidos, así que siempre quedan al menos 4 − k para completar.
  */
 export const HOME_FEATURED_QUERY = `{
   "featured": coalesce(
-    *[_id == "homePage"][0].featuredEvents[]->[${LISTABLE_EVENT}]${EVENT_SUMMARY_PROJECTION},
+    (*[_id == "homePage"][0].featuredEvents[]->)[${LISTABLE_EVENT}]${EVENT_SUMMARY_PROJECTION},
     []
   ),
   "latest": *[${LISTABLE_EVENT}] | order(orderRank asc) [0...${HOME_FEATURED}] ${EVENT_SUMMARY_PROJECTION},

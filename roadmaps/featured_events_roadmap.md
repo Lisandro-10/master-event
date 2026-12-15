@@ -163,7 +163,7 @@ lugar, la línea no se muestra, y si hay solo uno, no queda un "·" suelto.
     ```groq
     {
       "featured": coalesce(
-        *[_id == "homePage"][0].featuredEvents[]->[${LISTABLE_EVENT}]${EVENT_SUMMARY_PROJECTION},
+        (*[_id == "homePage"][0].featuredEvents[]->)[${LISTABLE_EVENT}]${EVENT_SUMMARY_PROJECTION},
         []
       ),
       "latest": *[${LISTABLE_EVENT}] | order(orderRank asc) [0...${HOME_FEATURED}] ${EVENT_SUMMARY_PROJECTION},
@@ -173,6 +173,8 @@ lugar, la línea no se muestra, y si hay solo uno, no queda un "·" suelto.
     - Se filtra con `LISTABLE_EVENT` **antes** de proyectar: es el mismo criterio que `/eventos` y que
       el selector del Studio. Una referencia débil a un evento borrado (o solo en borrador) devuelve
       `null`, y `_type == "event"` la descarta.
+    - Los paréntesis alrededor de `featuredEvents[]->` son obligatorios: sin ellos el filtro se
+      aplica a cada evento y no a la lista, todos dan `null` y la home muestra solo el relleno.
     - `coalesce(…, [])`: sin el singleton, o con el campo vacío, la expresión da `null`, no `[]`.
     - `latest` trae 4 y alcanza: si hay k destacados, entre los primeros 4 hay como mucho k repetidos,
       así que siempre quedan al menos 4 − k para completar.
