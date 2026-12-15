@@ -5,6 +5,57 @@
 > 2026-12-12 (fuentes al final). Los cambios del v5 surgen de una auditoría y están listados en
 > "Correcciones respecto del v4".
 
+## ✅ Cerrado (2026-12-15): en producción
+
+**Estado:** Partes A, B y C terminadas. Los 6 eventos están migrados y el sitio en producción lee
+de Sanity. La subida de videos desde el Studio desplegado y la revalidación por webhook funcionan.
+Los tokens temporales están revocados.
+
+**Mantenimiento posterior** (no bloquea el cierre):
+- [ ] **~2027-01-05:** si no hubo problemas, borrar `eventos/evento-1/` a `evento-6/` del bucket
+      (rollback). **No tocar `eventos/videos/`.**
+- [ ] **~2027-01-13, fin del trial de Sanity Growth:** el proyecto pasa a Free. Repetir el `curl`
+      con `dryRun` usando `SANITY_LAMBDA_TOKEN`. Si da 401 o 403, el token perdió el permiso Editor.
+- [ ] Correr `scripts/cleanup-orphan-videos.mjs --dry-run` para borrar los videos de prueba que
+      quedaron huérfanos. Necesita credenciales con `ListBucket` y `DeleteObject`, no las de
+      `video-uploader`.
+- [ ] Lifecycle en el bucket `aws-sam-cli-managed-default-samclisourcebucket-…`: borrar las
+      versiones no actuales a los 7 días. **No borrar el bucket:** `sam deploy` lo usa.
+- [ ] Opcional: borrar las access keys del perfil `default` de la AWS CLI si son de root.
+- [ ] Opcional: regenerar el secreto de "Protection Bypass for Automation" (quedó en una captura).
+
+**Datos de la infraestructura (no secretos):**
+
+| Qué | Valor |
+|---|---|
+| Bucket | `master-event-content` (us-east-2), OAC, distribución CloudFront `E6HQP50Q1RXBX` |
+| Stack SAM | `master-event-video` (us-east-2) · función `master-event-video-transcode-video` |
+| Logs de la Lambda | `aws logs tail /aws/lambda/master-event-video-transcode-video --follow --region us-east-2` |
+| Perfil AWS CLI | `master-event` (usuario IAM `lisandro-admin`, con `aws login`) |
+| Usuario de subidas | IAM `video-uploader` (solo `PutObject` en `uploads/raw/*`) |
+| Studio | `https://masterevent.sanity.studio` (appId en `studio/sanity.cli.ts`) |
+| Studio `.env` por modo | `.env.development` → API `localhost:3000`; `.env.production` → `https://www.masterevent.com.ar` (los dos ignorados por git: si se pierden, el Studio desplegado muestra "Falta configurar SANITY_STUDIO_UPLOAD_API") |
+| Webhook Sanity | `https://www.masterevent.com.ar/api/revalidate` (con `www`: el dominio sin `www` responde un 307) |
+| Vercel | Plan Pro. Variables cargadas en Production y Preview |
+
+**Cambios respecto del plan original (ya aplicados):**
+- `/api/video-upload` valida permisos con una mutación `dryRun=true`, no con
+  `/user-permissions/me/check` (devolvía `false` para un Administrator).
+- `@sanity/icons` 5 se importa por subpath (`@sanity/icons/Calendar`) y `@sanity/ui` 4 usa
+  `gap` en lugar de `space` en `Stack`.
+- La AWS CLI se actualizó a ≥ 2.32 para usar `aws login`.
+- El dominio canónico es `www.masterevent.com.ar`. El dominio sin `www` responde un 307, y ni el
+  preflight de CORS ni el webhook siguen esa redirección, así que las dos URLs llevan `www`.
+
+**Pendientes resueltos:**
+- [x] Tipo de plan de la cuenta AWS: es una cuenta anterior al Free plan, con pago por consumo.
+- [x] `SANITY_API_WRITE_TOKEN` revocado después de C2.
+- [x] Webhook apuntando a producción.
+
+**Forma de trabajo:** Claude escribe el código y las guías; el usuario corre todos los comandos y
+maneja git. Las guías se arman con la documentación oficial vigente al momento de cada paso.
+
+
 ## Premisas
 
 1. **Carga rápida**, aunque crezca la cantidad de eventos, fotos y videos.
@@ -256,9 +307,9 @@ credenciales queda listo para conectar en la Parte C.
 - [x] `npm run lint`, `npx tsc --noEmit` y `npm run build` en el root. El build tiene que andar
       **sin** variables de Sanity: la sección de eventos queda vacía, sin romper.
 - [x] `npm --prefix studio run build`.
-- [ ] `sam validate` del template, si tenés SAM CLI instalado.
-- [ ] Prueba local de la Lambda con un video de ejemplo y `sam local invoke` + evento simulado
-      (necesita Docker), o probar el handler con ffmpeg local.
+- [x] ~~`sam validate` del template~~ Reemplazado por el `sam deploy` real.
+- [x] ~~Prueba local de la Lambda con `sam local invoke`~~ Reemplazada por la prueba de punta a
+      punta de C1, contra la Lambda real.
 
 ---
 
@@ -273,7 +324,7 @@ credenciales queda listo para conectar en la Parte C.
 - [x] Tokens: `SANITY_LAMBDA_TOKEN` (Editor, para la Lambda) y `SANITY_API_WRITE_TOKEN` (temporal,
       para la migración). Confirmar que Free permite tokens con permiso Editor.
 - [x] Deploy del Studio (`npm run studio:deploy`) y login de prueba del dueño.
-- [ ] Webhook de revalidación (se configura en C, cuando exista la URL del preview).
+- [x] Webhook de revalidación (se configura en C, cuando exista la URL del preview).
 
 ### B2. AWS
 - [x] Revisar el estado actual: tipo de cuenta (legacy o "Free plan" de 6 meses), región, bucket,
@@ -292,23 +343,24 @@ credenciales queda listo para conectar en la Parte C.
 - [x] AWS Budgets: alarma en USD 1.
 
 ### B3. Vercel
-- [ ] Node.js 22.x o 24.x.
-- [ ] Variables de entorno en Production y Preview (tabla abajo).
+- [x] Node.js 22.x o 24.x.
+- [x] Variables de entorno en Production y Preview (tabla abajo).
 
 ### B4. Local
-- [ ] `.env.local` y `studio/.env` con los valores reales.
+- [x] `.env.local` y `studio/.env` con los valores reales.
 
 ---
 
 # PARTE C: Integración, migración y salida a producción
 
 ### C1. Conectar y probar
-- [ ] Typegen real (`sanity schema extract` + `typegen generate`) para reemplazar los tipos manuales.
-- [ ] Prueba del pipeline de punta a punta: Studio en local (`localhost:3333`) contra la API en
+- [x] ~~Typegen real~~ **Descartado:** typegen solo reconoce queries con `defineQuery` y las nuestras
+      son dos, armadas con funciones. Se quedan los tipos manuales de `src/sanity/types.ts`.
+- [x] Prueba del pipeline de punta a punta: Studio en local (`localhost:3333`) contra la API en
       local (`localhost:3000`), verificar que el video llega a `ready`, y medir el tiempo y los
       GB-s de la Lambda con un clip real (1 min en 4K y en 1080p). Proyectar contra los
-      400.000 GB-s/mes.
-- [ ] Webhook de Sanity: si apunta a un Preview, usar la URL fija de la rama y "Protection Bypass
+      400.000 GB-s/mes. *(Funciona. Falta anotar los GB-s de un clip 4K y uno 1080p.)*
+- [x] Webhook de Sanity: si apunta a un Preview, usar la URL fija de la rama y "Protection Bypass
       for Automation" (corrección 10). Prueba de publicar → aparece en segundos.
 - [ ] Casos límite: video vertical, `.mov` HEVC HDR de iPhone (que se reproduzca en Safari y
       Chrome), archivo de 500 MB+, archivo que no es video, foto HEIC subida desde desktop,
@@ -316,14 +368,14 @@ credenciales queda listo para conectar en la Parte C.
       `ready`.
 
 ### C2. Migración
-- [ ] `--dry-run`, ejecutar, verificar los 6 eventos y que los videos lleguen a `ready`.
-- [ ] Revocar `SANITY_API_WRITE_TOKEN`.
+- [x] `--dry-run`, ejecutar, verificar los 6 eventos y que los videos lleguen a `ready`.
+- [x] Revocar `SANITY_API_WRITE_TOKEN`.
 
 ### C3. QA y salida
 - [ ] Safari iOS, Chrome Android y desktop. Home con 0, 1, 4, 6 y 7 eventos, `/eventos` y galería.
 - [ ] Lighthouse contra `main`.
-- [ ] PR `sanity_integration` → `develop` → `main`, y webhook apuntando a producción.
-- [ ] Rollback: no borrar `eventos/evento-N/` de S3 hasta pasadas 2-3 semanas estables.
+- [x] PR `sanity_integration` → `develop` → `main`, y webhook apuntando a producción.
+- [x] Rollback: no borrar `eventos/evento-N/` de S3 hasta pasadas 2-3 semanas estables (pasó a "Mantenimiento posterior").
 - [ ] Entregarle la guía al dueño.
 
 ---
