@@ -2,9 +2,10 @@
 
 import React, { useState } from "react";
 import type { EventSummary } from "@/sanity/types";
-import { EventCard, EventGalleryManager } from "@/components/sections/EventsSection";
+import { EventCard } from "@/components/ui/EventCard";
+import { EventGalleryManager } from "@/components/modals/EventGalleryManager";
 
-/** Grilla uniforme para /eventos (la home usa el layout destacado de EventsSection). */
+/** Grilla uniforme para /eventos (la home usa los paneles de EventsSection). */
 export const EventsGrid: React.FC<{ events: EventSummary[] }> = ({ events }) => {
   const [selectedEvent, setSelectedEvent] = useState<EventSummary | null>(null);
 

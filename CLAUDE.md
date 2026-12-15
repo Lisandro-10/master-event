@@ -25,7 +25,9 @@ Full plan and rationale: [roadmaps/sanity_integration_roadmap.md](roadmaps/sanit
 ### Key structure
 
 - **[src/app/](src/app/)** — App Router pages and API routes
-  - `page.tsx` — Landing page (server component). Fetches the first 6 events from Sanity
+  - `page.tsx` — Landing page (server component). Shows 4 featured events (expanding panels): the ones picked
+    in the `homePage` singleton ("Página de inicio" in the Studio), filled up to 4 with the first events by Studio
+    order (`getHomeFeatured`). Plan: [roadmaps/featured_events_roadmap.md](roadmaps/featured_events_roadmap.md)
   - `eventos/page.tsx` — Paginated list of all events (`?page=N`)
   - `layout.tsx` — Root layout with metadata, fonts, and FloatingWhatsApp
   - `api/contact/` — Contact form handler using Resend for email
@@ -36,8 +38,8 @@ Full plan and rationale: [roadmaps/sanity_integration_roadmap.md](roadmaps/sanit
 - **[src/sanity/](src/sanity/)** — Sanity client (`server-only`), GROQ queries, cached fetch, image helpers and next/image loader
 - **[src/components/sections/](src/components/sections/)** — Page sections (Hero, About, Combos, Events, EventsGrid, Contact)
 - **[src/components/layout/](src/components/layout/)** — Navbar, Footer
-- **[src/components/modals/](src/components/modals/)** — ComboModal, EventGalleryModal
-- **[src/components/ui/](src/components/ui/)** — Shared UI primitives (Button, FloatingWhatsApp, SectionLabel)
+- **[src/components/modals/](src/components/modals/)** — ComboModal, EventGalleryModal, EventGalleryManager (fetches the gallery on demand)
+- **[src/components/ui/](src/components/ui/)** — Shared UI primitives (Button, EventCard, FloatingWhatsApp, SectionLabel)
 - **[src/data/index.ts](src/data/index.ts)** — Static content: combos only
 - **[studio/](studio/)** — Standalone Sanity Studio (own `package.json`, React 19). Excluded from the root tsconfig/eslint
 - **[infra/video-pipeline/](infra/video-pipeline/)** — SAM stack: Lambda `transcode-video` + ffmpeg layer, triggered by EventBridge
@@ -64,7 +66,8 @@ Path alias `@/*` maps to `src/*`.
 ### Caching
 
 Sanity reads use `useCdn: false` and Next's data cache with tag `event` and `revalidate: 3600`.
-The Sanity webhook calls `/api/revalidate` on publish. Without `SANITY_PROJECT_ID` everything
+The Sanity webhook calls `/api/revalidate` on publish, with filter
+`_type in ["event", "homePage"] && !(_id in path("drafts.**"))` and triggers Create, Update and Delete. Without `SANITY_PROJECT_ID` everything
 returns empty results so the build never breaks.
 
 ### Environment variables

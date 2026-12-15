@@ -5,6 +5,17 @@
 > Forma de trabajo: igual que el roadmap de Sanity. Claude escribe el código y vos corrés los
 > comandos y manejás git.
 
+## Avance
+
+- [x] A1. Studio: singleton "Página de inicio"
+- [x] A2. Capa de datos (verificación en Vision pendiente, ver A2)
+- [x] A3. Componentes
+- [x] A4. Revalidación
+- [x] A5. Documentación
+- [ ] A6. Verificación del código (vos)
+- [ ] Parte B (vos)
+- [ ] Parte C: QA
+
 ## Objetivo
 
 La home deja de mostrar los primeros 6 eventos y muestra **4 eventos destacados** que el dueño elige
