@@ -13,16 +13,42 @@ const IMAGE_PROJECTION = `{
 
 const LISTABLE_EVENT = `_type == "event" && defined(slug.current) && defined(coverImage.asset)`;
 
+/** Campos de un evento en las listas (home y /eventos). */
+const EVENT_SUMMARY_PROJECTION = `{
+  _id,
+  title,
+  "slug": slug.current,
+  date,
+  location,
+  "cover": coverImage${IMAGE_PROJECTION}
+}`;
+
 /** Página de eventos, sin galería. `start` y `end` se interpolan ya validados (ver fetch.ts). */
 export const eventsListQuery = (start: number, end: number) => `{
-  "items": *[${LISTABLE_EVENT}] | order(orderRank asc) [${start}...${end}] {
-    _id,
-    title,
-    "slug": slug.current,
-    date,
-    location,
-    "cover": coverImage${IMAGE_PROJECTION}
-  },
+  "items": *[${LISTABLE_EVENT}] | order(orderRank asc) [${start}...${end}] ${EVENT_SUMMARY_PROJECTION},
+  "total": count(*[${LISTABLE_EVENT}])
+}`;
+
+/** Cantidad de eventos destacados en la home. */
+export const HOME_FEATURED = 4;
+
+/**
+ * Destacados de la home: los elegidos en el singleton `homePage` y los primeros según el orden
+ * del Studio, para completar en fetch.ts.
+ * - Se filtra con LISTABLE_EVENT antes de proyectar: una referencia débil a un evento borrado
+ *   (o solo en borrador) resuelve a `null`, y `_type == "event"` la descarta.
+ * - Los paréntesis son necesarios: sin ellos, después de `[]->` el filtro se aplica a cada
+ *   evento por separado (no a la lista) y todos dan `null`.
+ * - `coalesce(…, [])`: sin el singleton, o con el campo vacío, la expresión da `null`.
+ * - `latest` con HOME_FEATURED alcanza: con k destacados, entre los primeros 4 hay como mucho
+ *   k repetidos, así que siempre quedan al menos 4 − k para completar.
+ */
+export const HOME_FEATURED_QUERY = `{
+  "featured": coalesce(
+    (*[_id == "homePage"][0].featuredEvents[]->)[${LISTABLE_EVENT}]${EVENT_SUMMARY_PROJECTION},
+    []
+  ),
+  "latest": *[${LISTABLE_EVENT}] | order(orderRank asc) [0...${HOME_FEATURED}] ${EVENT_SUMMARY_PROJECTION},
   "total": count(*[${LISTABLE_EVENT}])
 }`;
 

@@ -1,285 +1,175 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import type { EventGallery, EventSummary } from "@/sanity/types";
+import type { EventSummary } from "@/sanity/types";
 import { blurProps, hotspotStyle, sanityImageSrc } from "@/sanity/image";
 import { sanityImageLoader } from "@/sanity/imageLoader";
+import { formatEventMonth } from "@/sanity/format";
 import { SectionLabel } from "@/components/ui/SectionLabel";
-import { EventGalleryModal, type GalleryMedia } from "@/components/modals/EventGalleryModal";
+import { placeholderFor } from "@/components/ui/EventCard";
+import { EventGalleryManager } from "@/components/modals/EventGalleryManager";
 
-// Fondos de respaldo cuando la portada no carga (se rotan por posición)
-const PLACEHOLDERS = [
-  "from-primary/20 via-dark to-secondary",
-  "from-secondary via-dark-deeper to-primary/10",
-  "from-dark-deeper to-dark",
-  "from-dark-deeper to-secondary/50",
-];
-
-function placeholderFor(event: EventSummary): string {
-  let hash = 0;
-  for (const ch of event._id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return PLACEHOLDERS[hash % PLACEHOLDERS.length];
-}
-
-// ─── Gallery manager — pide la galería del evento seleccionado ───────────────
-
-type GalleryStatus = "idle" | "loading" | "done" | "error";
-
-function toMedia(gallery: EventGallery): GalleryMedia[] {
-  return gallery.items.map((item, i): GalleryMedia =>
-    item._type === "image"
-      ? {
-          type: "image",
-          src: sanityImageSrc(item),
-          alt: item.alt ?? `${gallery.title} — foto ${i + 1}`,
-        }
-      : { type: "video", src: item.src, poster: item.poster ?? undefined }
-  );
-}
-
-interface GalleryManagerProps {
-  event: EventSummary | null;
-  onClose: () => void;
-}
-
-export const EventGalleryManager: React.FC<GalleryManagerProps> = ({ event, onClose }) => {
-  const [media, setMedia] = useState<GalleryMedia[]>([]);
-  const [status, setStatus] = useState<GalleryStatus>("idle");
-  const slug = event?.slug ?? null;
-
-  useEffect(() => {
-    if (!slug) {
-      setMedia([]);
-      setStatus("idle");
-      return;
-    }
-
-    const controller = new AbortController();
-    setMedia([]);
-    setStatus("loading");
-
-    fetch(`/api/events/${encodeURIComponent(slug)}/gallery`, { signal: controller.signal })
-      .then((res) => {
-        if (!res.ok) throw new Error(String(res.status));
-        return res.json() as Promise<EventGallery>;
-      })
-      .then((gallery) => {
-        setMedia(toMedia(gallery));
-        setStatus("done");
-      })
-      .catch((err: unknown) => {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        // Sin galería: el modal muestra el estado vacío
-        setStatus("done");
-      });
-
-    return () => controller.abort();
-  }, [slug]);
-
-  return (
-    <EventGalleryModal
-      isOpen={!!event}
-      onClose={onClose}
-      media={media}
-      discoveryStatus={status}
-      eventTitle={event?.title}
-      initialIndex={0}
-    />
-  );
+// `sizes` del panel abierto según la cantidad de paneles (4:1:1:1, 4:1:1, 4:1 o uno solo),
+// con la sección limitada a 1280 px (max-w-7xl). Los cerrados recortan la misma imagen.
+const PANEL_SIZES: Record<number, string> = {
+  1: "(max-width: 768px) 100vw, (max-width: 1280px) 100vw, 1280px",
+  2: "(max-width: 768px) 100vw, (max-width: 1280px) 80vw, 1024px",
+  3: "(max-width: 768px) 100vw, (max-width: 1280px) 67vw, 860px",
+  4: "(max-width: 768px) 100vw, (max-width: 1280px) 60vw, 760px",
 };
 
-// ─── EventCard ────────────────────────────────────────────────────────────────
+const MOBILE_QUERY = "(max-width: 767px)"; // < md
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
-interface EventCardProps {
-  event: EventSummary;
-  className?: string;
-  style?: React.CSSProperties;
-  titleSize?: "sm" | "lg" | "xl";
-  /** Valor de `sizes` de next/image según el ancho que ocupa la tarjeta */
-  sizes?: string;
-  onClick?: () => void;
+function matchesMedia(query: string): boolean {
+  return typeof window !== "undefined" && window.matchMedia(query).matches;
 }
 
-export const EventCard: React.FC<EventCardProps> = ({
-  event,
-  className = "",
-  style,
-  titleSize = "sm",
-  sizes = "(max-width: 768px) 100vw, 50vw",
-  onClick,
-}) => {
+/** El foco vino del teclado (en un toque o un clic, `:focus-visible` no aplica a un botón). */
+function isKeyboardFocus(el: Element): boolean {
+  try {
+    return el.matches(":focus-visible");
+  } catch {
+    return false; // navegador sin soporte de :focus-visible
+  }
+}
+
+/** "Lugar · Marzo 2025", sin "·" suelto si falta uno de los dos. */
+function eventMeta(event: EventSummary): string | null {
+  const parts = [event.location?.trim(), formatEventMonth(event.date)].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
+
+// ─── Panel ────────────────────────────────────────────────────────────────────
+
+interface EventPanelProps {
+  event: EventSummary;
+  open: boolean;
+  sizes: string;
+  /** Abre este panel (cierra el que estaba abierto). */
+  onOpen: () => void;
+  /** Abre la galería del evento. */
+  onSelect: () => void;
+}
+
+const EventPanel: React.FC<EventPanelProps> = ({ event, open, sizes, onOpen, onSelect }) => {
   const [imgError, setImgError] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+  const mounted = useRef(false);
   const cover = event.cover;
   const showImage = Boolean(cover?.url) && !imgError;
+  const meta = eventMeta(event);
 
-  const titleClasses = { sm: "text-sm", lg: "text-lg", xl: "text-xl" };
+  // Con reduced motion no hay transición ni `transitionend`: se lleva el panel a la vista acá
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    if (open && matchesMedia(MOBILE_QUERY) && matchesMedia(REDUCED_MOTION_QUERY)) {
+      ref.current?.scrollIntoView({ block: "nearest", behavior: "auto" });
+    }
+  }, [open]);
 
   return (
-    <div
-      className={`relative rounded-2xl overflow-hidden border border-light/10 group cursor-pointer ${
-        !showImage ? `bg-gradient-to-br ${placeholderFor(event)}` : ""
-      } ${className}`}
-      style={style}
-      onClick={onClick}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => e.key === "Enter" && onClick?.()}
-      aria-label={`Ver galería de ${event.title}`}
+    <button
+      ref={ref}
+      type="button"
+      aria-label={open ? `Ver fotos y videos de ${event.title}` : `Mostrar ${event.title}`}
+      className={`group relative block min-w-0 p-0 text-left text-light overflow-hidden rounded-[22px] border border-light/10 cursor-pointer outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:[outline-offset:-4px] transition-[flex-grow,height] duration-500 ease-[cubic-bezier(.2,.7,.2,1)] motion-reduce:transition-none md:h-auto ${
+        open ? "h-[360px] md:flex-[4_1_0%]" : "h-24 md:flex-[1_1_0%]"
+      } ${!showImage ? `bg-gradient-to-br ${placeholderFor(event)}` : ""}`}
+      // Solo con mouse: en un celular el toque dispara pointerenter y después click, y abriría
+      // el panel y la galería juntos
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse") onOpen();
+      }}
+      // Respaldo del anterior: si el mouse ya estaba encima (al cargar la página o al cerrar el
+      // modal) no hay pointerenter, pero al moverlo se abre igual
+      onPointerMove={(e) => {
+        if (e.pointerType === "mouse" && !open) onOpen();
+      }}
+      // Solo con teclado: en Android (y con el mouse en Chrome/Firefox) el botón recibe foco
+      // antes del click, y el click encontraría el panel ya abierto
+      onFocus={(e) => {
+        if (isKeyboardFocus(e.currentTarget)) onOpen();
+      }}
+      onClick={() => (open ? onSelect() : onOpen())}
+      // En celular el panel que se cierra arriba hace subir todo: al terminar, se trae a la vista
+      onTransitionEnd={(e) => {
+        if (!open || e.target !== e.currentTarget || e.propertyName !== "height") return;
+        if (!matchesMedia(MOBILE_QUERY)) return;
+        e.currentTarget.scrollIntoView({
+          block: "nearest",
+          behavior: matchesMedia(REDUCED_MOTION_QUERY) ? "auto" : "smooth",
+        });
+      }}
     >
       {showImage && cover && (
         <Image
           loader={sanityImageLoader}
           src={sanityImageSrc(cover)}
-          alt={cover.alt || event.title}
+          alt=""
           fill
           {...blurProps(cover)}
           style={hotspotStyle(cover)}
-          className="object-cover transition-transform duration-500 group-hover:scale-105"
+          className="object-cover transition-transform duration-700 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
           onError={() => setImgError(true)}
           sizes={sizes}
         />
       )}
 
-      {/* Grid pattern */}
-      <div
-        className="absolute inset-0 opacity-[0.05]"
-        style={{
-          backgroundImage:
-            "linear-gradient(rgba(37,244,209,0.5) 1px, transparent 1px), linear-gradient(90deg, rgba(37,244,209,0.5) 1px, transparent 1px)",
-          backgroundSize: "20px 20px",
-        }}
-      />
-      <div className="absolute inset-0 bg-gradient-to-t from-dark-deeper/85 via-dark-deeper/20 to-transparent group-hover:from-dark-deeper/90 transition-all duration-300" />
+      <span className="absolute inset-0 pointer-events-none bg-[linear-gradient(0deg,rgba(9,21,18,.9)_0%,rgba(9,21,18,.25)_50%,rgba(9,21,18,.05)_100%)]" />
 
-      {/* Expand icon */}
-      <div className="absolute top-3 right-3 w-7 h-7 rounded-full bg-black/40 backdrop-blur border border-light/10 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-        <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-          <path
-            d="M7.5 1.5H10.5V4.5M10.5 1.5L6.5 5.5M4.5 10.5H1.5V7.5M1.5 10.5L5.5 6.5"
-            stroke="#25F4D1"
-            strokeWidth="1.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </div>
-
-      <div className="absolute bottom-4 left-4 right-4 flex flex-col gap-1.5 z-10">
-        <h3 className={`text-light font-bold leading-tight ${titleClasses[titleSize]}`}>
+      {/* Cerrado: nombre en vertical (escritorio) o en una línea (celular) */}
+      <span
+        aria-hidden="true"
+        className={`transition-opacity duration-300 motion-reduce:transition-none ${
+          open ? "opacity-0" : "opacity-100 delay-200"
+        }`}
+      >
+        <span className="hidden md:block absolute left-[22px] bottom-[26px] max-h-[calc(100%-52px)] truncate rotate-180 [writing-mode:vertical-rl] text-xl font-black uppercase tracking-[0.02em]">
           {event.title}
-        </h3>
-        {event.location && (
-          <span className="text-light/50 text-xs tracking-wide">{event.location}</span>
-        )}
-      </div>
-    </div>
+        </span>
+        <span className="md:hidden absolute inset-x-5 top-1/2 -translate-y-1/2 block truncate text-lg font-black uppercase tracking-[0.02em]">
+          {event.title}
+        </span>
+      </span>
+
+      {/* Abierto: lugar · fecha, título y pastilla */}
+      <span
+        aria-hidden="true"
+        className={`absolute inset-x-6 bottom-6 md:inset-x-8 md:bottom-8 flex flex-col items-start gap-3 transition-opacity duration-300 motion-reduce:transition-none ${
+          open ? "opacity-100 delay-200" : "opacity-0"
+        }`}
+      >
+        {meta && <span className="text-sm text-light/80">{meta}</span>}
+        <span className="max-w-[560px] line-clamp-3 text-[length:clamp(26px,3.4vw,48px)] font-black uppercase leading-[0.98] tracking-tight">
+          {event.title}
+        </span>
+        <span className="inline-flex items-center gap-2.5 min-h-[46px] px-[22px] mt-1.5 rounded-full bg-primary text-dark text-sm font-bold">
+          Ver fotos y videos <span aria-hidden="true">→</span>
+        </span>
+      </span>
+    </button>
   );
 };
-
-// ─── Layouts ──────────────────────────────────────────────────────────────────
-
-type LayoutProps = { items: EventSummary[]; onOpen: (e: EventSummary) => void };
-
-function Layout1({ items, onOpen }: LayoutProps) {
-  return (
-    <div style={{ height: 420 }}>
-      <EventCard event={items[0]} className="h-full" titleSize="xl" onClick={() => onOpen(items[0])} />
-    </div>
-  );
-}
-
-function Layout2({ items, onOpen }: LayoutProps) {
-  return (
-    <div className="grid grid-cols-2 gap-4" style={{ height: 420 }}>
-      <EventCard event={items[0]} className="h-full" titleSize="lg" onClick={() => onOpen(items[0])} />
-      <EventCard event={items[1]} className="h-full" titleSize="lg" onClick={() => onOpen(items[1])} />
-    </div>
-  );
-}
-
-function Layout3({ items, onOpen }: LayoutProps) {
-  return (
-    <div className="grid grid-cols-3 gap-4" style={{ height: 420 }}>
-      <EventCard event={items[0]} className="col-span-2 h-full" titleSize="xl" onClick={() => onOpen(items[0])} />
-      <div className="grid grid-rows-2 gap-4">
-        <EventCard event={items[1]} className="h-full" titleSize="sm" onClick={() => onOpen(items[1])} />
-        <EventCard event={items[2]} className="h-full" titleSize="sm" onClick={() => onOpen(items[2])} />
-      </div>
-    </div>
-  );
-}
-
-function Layout4({ items, onOpen }: LayoutProps) {
-  return (
-    <div className="grid grid-cols-2 gap-4" style={{ height: 520 }}>
-      <EventCard
-        event={items[0]}
-        className="row-span-2 h-full"
-        style={{ gridRow: "1 / span 2" }}
-      
-        titleSize="xl"
-        onClick={() => onOpen(items[0])}
-      />
-      <EventCard event={items[1]} className="h-full" titleSize="lg" onClick={() => onOpen(items[1])} />
-      <EventCard event={items[2]} className="h-full" titleSize="sm" onClick={() => onOpen(items[2])} />
-      <EventCard event={items[3]} className="h-full" titleSize="sm" onClick={() => onOpen(items[3])} />
-    </div>
-  );
-}
-
-function LayoutMany({ items, onOpen }: LayoutProps) {
-  const ROW_H = 260;
-  const GAP = 16;
-  const featured = items[0];
-  const tall = items[1];
-  const remaining = items.slice(2);
-  const rows: EventSummary[][] = [];
-  for (let i = 0; i < remaining.length; i += 2) rows.push(remaining.slice(i, i + 2));
-  const totalRows = rows.length + 1;
-  const totalHeight = totalRows * ROW_H + (totalRows - 1) * GAP;
-
-  return (
-    <div
-      className="grid grid-cols-3 gap-4"
-      style={{ height: totalHeight, gridTemplateRows: `repeat(${totalRows}, ${ROW_H}px)` }}
-    >
-      <EventCard event={featured} style={{ gridColumn: "1 / span 2", gridRow: "1 / span 1" }} titleSize="xl" onClick={() => onOpen(featured)} />
-      <EventCard event={tall} style={{ gridColumn: "3", gridRow: `1 / span ${totalRows}` }} titleSize="lg" onClick={() => onOpen(tall)} />
-      {rows.map((pair, rowIdx) =>
-        pair.length === 1 ? (
-          <EventCard key={pair[0]._id} event={pair[0]} style={{ gridColumn: "1 / span 2", gridRow: rowIdx + 2 }} titleSize="sm" onClick={() => onOpen(pair[0])} />
-        ) : (
-          pair.map((ev, colIdx) => (
-            <EventCard key={ev._id} event={ev} style={{ gridColumn: colIdx + 1, gridRow: rowIdx + 2 }} titleSize="sm" onClick={() => onOpen(ev)} />
-          ))
-        )
-      )}
-    </div>
-  );
-}
-
-function DesktopLayout({ items, onOpen }: LayoutProps) {
-  if (items.length === 0) return null;
-  if (items.length === 1) return <Layout1 items={items} onOpen={onOpen} />;
-  if (items.length === 2) return <Layout2 items={items} onOpen={onOpen} />;
-  if (items.length === 3) return <Layout3 items={items} onOpen={onOpen} />;
-  if (items.length === 4) return <Layout4 items={items} onOpen={onOpen} />;
-  return <LayoutMany items={items} onOpen={onOpen} />;
-}
 
 // ─── Section ──────────────────────────────────────────────────────────────────
 
 interface EventsSectionProps {
-  /** Eventos ya traídos del servidor (los primeros N según el orden del Studio) */
+  /** Eventos destacados ya traídos del servidor (de 0 a 4, en orden) */
   events: EventSummary[];
   /** Muestra el botón "Ver todos" hacia /eventos */
   showViewAll?: boolean;
 }
 
 export const EventsSection: React.FC<EventsSectionProps> = ({ events, showViewAll = false }) => {
+  const [openIndex, setOpenIndex] = useState(0);
   const [selectedEvent, setSelectedEvent] = useState<EventSummary | null>(null);
+  const sizes = PANEL_SIZES[Math.min(Math.max(events.length, 1), 4)];
 
   return (
     <>
@@ -287,28 +177,24 @@ export const EventsSection: React.FC<EventsSectionProps> = ({ events, showViewAl
         <div className="absolute top-1/2 right-0 w-80 h-80 bg-primary/3 rounded-full blur-[100px] pointer-events-none" />
 
         <div className="max-w-7xl mx-auto">
-          <div className="flex flex-col items-center text-center gap-3 mb-12">
-            <SectionLabel>Galería del Proyecto</SectionLabel>
-            <h2 className="text-3xl md:text-5xl font-black text-light uppercase leading-tight">
-              Nuestros
-              <br />
-              Eventos
-            </h2>
+          <div className="flex flex-col items-start gap-3 mb-10 md:mb-12">
+            <SectionLabel>Eventos</SectionLabel>
           </div>
 
-          {/* Mobile */}
-          <div className="flex flex-col gap-4 md:hidden">
-            {events.map((ev) => (
-              <EventCard key={ev._id} event={ev} className="h-48" sizes="100vw" onClick={() => setSelectedEvent(ev)} />
-            ))}
-          </div>
-
-          {/* Desktop */}
-          <div className="hidden md:block">
-            <DesktopLayout items={events} onOpen={setSelectedEvent} />
-          </div>
-
-          {events.length === 0 && (
+          {events.length > 0 ? (
+            <div className="flex flex-col gap-3 md:flex-row md:h-[560px]">
+              {events.map((ev, i) => (
+                <EventPanel
+                  key={ev._id}
+                  event={ev}
+                  open={i === openIndex}
+                  sizes={sizes}
+                  onOpen={() => setOpenIndex(i)}
+                  onSelect={() => setSelectedEvent(ev)}
+                />
+              ))}
+            </div>
+          ) : (
             <div className="flex flex-col items-center justify-center h-48 border border-dashed border-light/10 rounded-2xl text-light/30 text-sm">
               No hay eventos disponibles aún.
             </div>

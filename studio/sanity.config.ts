@@ -3,10 +3,13 @@ import { structureTool } from "sanity/structure";
 import { visionTool } from "@sanity/vision";
 import { orderableDocumentListDeskItem } from "@sanity/orderable-document-list";
 import { CalendarIcon } from "@sanity/icons/Calendar";
+import { HomeIcon } from "@sanity/icons/Home";
 import { apiVersion, dataset, projectId } from "./env";
 import { schemaTypes } from "./schemaTypes";
 
 const isDev = process.env.NODE_ENV === "development";
+
+const SINGLETON_ACTIONS = new Set(["publish", "discardChanges", "restore"]);
 
 export default defineConfig({
   name: "default",
@@ -25,6 +28,13 @@ export default defineConfig({
         S.list()
           .title("Contenido")
           .items([
+            // Singleton: siempre abre el mismo documento (_id "homePage")
+            S.listItem()
+              .id("homePage")
+              .title("Página de inicio")
+              .icon(HomeIcon)
+              .child(S.document().schemaType("homePage").documentId("homePage").title("Página de inicio")),
+            S.divider(),
             orderableDocumentListDeskItem({
               type: "event",
               title: "Eventos",
@@ -45,7 +55,11 @@ export default defineConfig({
 
   document: {
     // Sin "duplicar": duplicar un evento copiaría las referencias a los mismos videos
-    actions: (prev, { schemaType }) =>
-      schemaType === "event" ? prev.filter(({ action }) => action !== "duplicate") : prev,
+    // "Página de inicio": solo publicar, descartar cambios y restaurar (sin borrar, duplicar ni despublicar)
+    actions: (prev, { schemaType }) => {
+      if (schemaType === "event") return prev.filter(({ action }) => action !== "duplicate");
+      if (schemaType === "homePage") return prev.filter(({ action }) => action && SINGLETON_ACTIONS.has(action));
+      return prev;
+    },
   },
 });

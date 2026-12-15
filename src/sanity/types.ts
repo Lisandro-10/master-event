@@ -40,6 +40,13 @@ export interface EventsPage {
   total: number;
 }
 
+/** Resultado crudo de HOME_FEATURED_QUERY (el `coalesce` garantiza el array de `featured`). */
+export interface HomeFeaturedRaw {
+  featured: EventSummary[];
+  latest: EventSummary[];
+  total: number;
+}
+
 export interface GalleryImage extends SanityImage {
   _key: string;
   _type: "image";

@@ -1,7 +1,10 @@
-// Webhook de Sanity: al publicar/borrar un evento invalida la caché de Next (tag "event").
+// Webhook de Sanity: al publicar/borrar un evento o la "Página de inicio" invalida la caché de
+// Next (tag "event", que comparten /eventos y los destacados de la home).
 //
-// Configuración del webhook en Sanity (C1):
-//   - Filtro: _type == "event" && !(_id in path("drafts.**"))   ← excluir borradores
+// Configuración del webhook en Sanity:
+//   - Filtro: _type in ["event", "homePage"] && !(_id in path("drafts.**"))   ← excluir borradores
+//   - Triggers: Create, Update y Delete (sin Delete, borrar un evento destacado no actualiza la home
+//     hasta la revalidación de respaldo)
 //   - Método POST, secreto = SANITY_REVALIDATE_SECRET
 // La firma (HMAC-SHA256, header sanity-webhook-signature) se valida sobre el body crudo.
 

@@ -46,10 +46,7 @@ export default async function EventosPage({ searchParams }: PageProps) {
         </Link>
 
         <div className="flex flex-col items-center text-center gap-3 mb-12">
-          <SectionLabel>Galería del Proyecto</SectionLabel>
-          <h1 className="text-3xl md:text-5xl font-black text-light uppercase leading-tight">
-            Todos los eventos
-          </h1>
+          <SectionLabel>TODOS LOS EVENTOS</SectionLabel>
         </div>
 
         {items.length === 0 ? (
