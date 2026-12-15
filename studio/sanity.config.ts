@@ -33,7 +33,7 @@ export default defineConfig({
               .id("homePage")
               .title("Página de inicio")
               .icon(HomeIcon)
-              .child(S.document().schemaType("homePage").documentId("homePage")),
+              .child(S.document().schemaType("homePage").documentId("homePage").title("Página de inicio")),
             S.divider(),
             orderableDocumentListDeskItem({
               type: "event",

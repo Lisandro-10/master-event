@@ -141,8 +141,9 @@ lugar, la línea no se muestra, y si hay solo uno, no queda un "·" suelto.
       ```
     - Descripción para el dueño: *"Los 4 eventos que se ven en la página principal. Arrastralos para
       cambiar el orden: el primero aparece abierto. Solo se muestran los eventos publicados."*
-  - Sin `preview` propio: el singleton no aparece en ninguna lista, y el título del panel lo da la
-    estructura. Basta con que el documento tenga `title` en el schema.
+  - `preview` con título fijo "Página de inicio". Sin él, el Studio arma el título del documento con
+    el primer campo y muestra `featuredEvents: [{_weak: …}, …]`. La estructura también le pone
+    `.title("Página de inicio")` al panel.
 - **`studio/schemaTypes/index.ts`**: agregar `homePage`.
 - **`studio/sanity.config.ts`**:
   - Estructura: un ítem "Página de inicio" arriba de todo

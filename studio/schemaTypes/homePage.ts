@@ -14,6 +14,10 @@ export const homePage = defineType({
   title: "Página de inicio",
   type: "document",
   icon: HomeIcon,
+  // Sin esto el Studio arma el título con el primer campo ("featuredEvents: [{_weak: …}]")
+  preview: {
+    prepare: () => ({ title: "Página de inicio", subtitle: "Eventos destacados" }),
+  },
   fields: [
     defineField({
       name: "featuredEvents",
