@@ -57,23 +57,23 @@ export const combos: Combo[] = [
           "Altavoces bi-amplificados activos 15\" de 2 vías, 900W pico, diseño fanless y conectividad Bluetooth/TWS.",
       },
       {
-        name: "1x T-Sub-AX15B",
+        name: "2x T-Sub-AX15B",
         description:
           "Subwoofer activo 15\", 1400W pico, gabinete de contrachapado de abedul 15mm con pintura Tough-Tone y Clase D.",
       },
       {
-        name: "2x Samsung Sound Tower MX-T50",
+        name: "1x JBL MAX 10 127 dB SPL",
         description:
-          "Altavoces bidireccionales de 500W para cabina de DJ con tecnología Bass Booster y diseño ergonómico.",
+          "Monitor activo de 10\" y 2 vías para cabina de DJ, 250W continuos, 127 dB SPL pico, cobertura 110°×60° y conectividad Bluetooth.",
       },
     ],
     specs: [
       { label: "Main Speakers", value: "900W", sub: "Peak each" },
-      { label: "Subwoofer", value: "1400W", sub: "Peak" },
-      { label: "Booth", value: "500W", sub: "x2 towers" },
+      { label: "Subwoofers", value: "2x 1400W", sub: "Peak each" },
+      { label: "Booth Monitor", value: "250W", sub: "JBL MAX 10" },
+      { label: "Total Power", value: "4600W", sub: "Peak, mains + subs" },
       { label: "Max SPL", value: "132dB", sub: "Sub" },
       { label: "Freq Range", value: "45Hz", sub: "to 20kHz" },
-      { label: "Cooling", value: "Fanless", sub: "Convection" },
     ],
   },
   {
