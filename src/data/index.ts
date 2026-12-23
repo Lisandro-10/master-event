@@ -64,7 +64,7 @@ export const combos: Combo[] = [
       {
         name: "1x JBL MAX 10 127 dB SPL",
         description:
-          "Monitor activo de 10\" y 2 vías para cabina de DJ, 250W continuos, 127 dB SPL pico, cobertura 110°×60° y conectividad Bluetooth.",
+          "Monitor activo de 10\" y 2 vías para cabina de DJ, 250W continuos, 127 dB SPL pico, cobertura 110°×60°.",
       },
     ],
     specs: [
